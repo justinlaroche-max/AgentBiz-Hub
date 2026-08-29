@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Agent Work Hub</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-layout">
+    <header class="header">
+      <div>
+        <h1>Agent Work Hub</h1>
+        <p class="subtitle">Autonomous Business Engines</p>
+      </div>
+      <button id="config-model-btn" class="status-pill disconnected">
+        <span class="dot"></span>
+        <span id="model-status-text">Strap In Model</span>
+      </button>
+    </header>
+
+    <div id="model-modal" class="modal hidden">
+      <div class="modal-content">
+        <h3>Connect Agent Backend</h3>
+        <label>Provider Preset</label>
+        <select id="provider-select">
+          <option value="groq">Groq (Ultra-Fast Free Tier)</option>
+          <option value="openrouter">OpenRouter (Multi-Model)</option>
+          <option value="ollama">Local Ollama / Tunneled</option>
+          <option value="custom">Custom OpenAI-Compatible API</option>
+        </select>
+
+        <label>Endpoint URL</label>
+        <input type="text" id="endpoint-url" value="https://api.groq.com/openai/v1">
+
+        <label>Model Identifier</label>
+        <input type="text" id="model-id" value="llama-3.3-70b-versatile">
+
+        <label>API Key (Saved Locally)</label>
+        <input type="password" id="api-key" placeholder="Enter API key or leave empty for Ollama">
+
+        <div class="modal-actions">
+          <button id="save-model-btn" class="primary-btn">Save Configuration</button>
+          <button id="close-modal-btn" class="secondary-btn">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <section class="section">
+      <div class="section-header">
+        <h2>Select Business Engine</h2>
+        <span class="counter">10 Loaded</span>
+      </div>
+      <div class="business-grid" id="business-grid"></div>
+    </section>
+
+    <div id="execution-panel" class="execution-panel hidden">
+      <div class="panel-header">
+        <h3 id="active-biz-title">Running Engine</h3>
+        <button id="close-panel-btn" class="close-x">&times;</button>
+      </div>
+      <p id="active-biz-desc" class="panel-desc"></p>
+
+      <div class="input-group">
+        <label>Directives & Target Parameters</label>
+        <textarea id="task-input" rows="3" placeholder="Define your niche, target client, or parameters..."></textarea>
+      </div>
+
+      <button id="execute-task-btn" class="launch-btn">Execute Autonomous Workflow</button>
+
+      <div class="console-box">
+        <div class="console-header-row">
+          <span class="console-header">Agent Live Deliverable</span>
+          <button id="copy-output-btn" class="copy-small-btn">Copy Output</button>
+        </div>
+        <div id="console-output" class="console-output">Awaiting deployment...</div>
+      </div>
+
+      <div class="payment-card">
+        <div class="payment-header">
+          <h4>Client Billing & Invoicing Engine</h4>
+          <span class="badge-pay">Direct Checkout</span>
+        </div>
+        <div class="pay-inputs">
+          <input type="text" id="pay-client" placeholder="Client / Reference" value="Direct Client Invoice">
+          <input type="number" id="pay-amount" placeholder="Amount ($ USD)" value="1500">
+        </div>
+        <div class="pay-btn-row">
+          <button id="btn-stripe-pay" class="btn-stripe">Generate Stripe Link</button>
+          <button id="btn-stars-pay" class="btn-stars">Pay with Telegram Stars</button>
+        </div>
+        <div id="pay-result-box" class="pay-result-box hidden">
+          <input type="text" id="pay-link-output" readonly>
+          <button id="btn-copy-pay" class="secondary-btn">Copy</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

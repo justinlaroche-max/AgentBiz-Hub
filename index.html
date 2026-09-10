@@ -12,7 +12,7 @@
     <header class="header">
       <div>
         <h1>Agent Work Hub</h1>
-        <p class="subtitle">Autonomous Business Engines</p>
+        <p class="subtitle">Autonomous Business Engines — live backend only, no demo</p>
       </div>
       <button id="config-model-btn" class="status-pill disconnected">
         <span class="dot"></span>
@@ -38,7 +38,13 @@
         <input type="text" id="model-id" value="llama-3.3-70b-versatile">
 
         <label>API Key (Saved Locally)</label>
-        <input type="password" id="api-key" placeholder="Enter API key or leave empty for Ollama">
+        <input type="password" id="api-key" placeholder="Enter Groq / OpenRouter key — required, no demo mode">
+
+        <label>Real Stripe Payment Link (yours, from Stripe Dashboard)</label>
+        <input type="text" id="stripe-link" placeholder="https://buy.stripe.com/…">
+
+        <label>Stars Invoice Backend URL (optional, for real Telegram Stars charges)</label>
+        <input type="text" id="backend-url" placeholder="https://your-worker.workers.dev">
 
         <div class="modal-actions">
           <button id="save-model-btn" class="primary-btn">Save Configuration</button>
@@ -80,14 +86,14 @@
       <div class="payment-card">
         <div class="payment-header">
           <h4>Client Billing & Invoicing Engine</h4>
-          <span class="badge-pay">Direct Checkout</span>
+          <span class="badge-pay">Real Checkout</span>
         </div>
         <div class="pay-inputs">
           <input type="text" id="pay-client" placeholder="Client / Reference" value="Direct Client Invoice">
           <input type="number" id="pay-amount" placeholder="Amount ($ USD)" value="1500">
         </div>
         <div class="pay-btn-row">
-          <button id="btn-stripe-pay" class="btn-stripe">Generate Stripe Link</button>
+          <button id="btn-stripe-pay" class="btn-stripe">Open Real Stripe Link</button>
           <button id="btn-stars-pay" class="btn-stars">Pay with Telegram Stars</button>
         </div>
         <div id="pay-result-box" class="pay-result-box hidden">

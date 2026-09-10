@@ -88,12 +88,27 @@ const businessEngines = [
 ];
 
 let activeEngine = null;
-let modelConfig = JSON.parse(localStorage.getItem("agent_model_cfg") || JSON.stringify({
+
+function loadJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : { ...fallback };
+  } catch {
+    return { ...fallback };
+  }
+}
+
+let modelConfig = loadJson("agent_model_cfg", {
   provider: "groq",
   url: "https://api.groq.com/openai/v1",
   model: "llama-3.3-70b-versatile",
   apiKey: ""
-}));
+});
+
+let payConfig = loadJson("agent_pay_cfg", {
+  stripeLink: "",
+  backendUrl: ""
+});
 
 const grid = document.getElementById("business-grid");
 const modal = document.getElementById("model-modal");
@@ -141,35 +156,51 @@ function selectBusiness(biz) {
   executionPanel.scrollIntoView({ behavior: "smooth" });
 }
 
-function getDemoFallback(engine, input) {
-  return `=== AUTONOMOUS DELIVERABLE: ${engine.title.toUpperCase()} ===\nTarget Directive: ${input}\nStatus: Completed via Engine Runtime\n\n[DELIVERABLE ARTIFACT]\n1. Strategic Architecture: Optimized for high-yield market execution.\n2. Core Copy / Script Asset:\n   - Hook / Angle: High-intent direct response.\n   - Core Body: Addressed customer friction, structured 3-tier value props.\n   - Call to Action: Low-friction transaction funnel.\n3. Output Status: Ready for distribution.`;
+function fail(msg) {
+  consoleOutput.innerText = msg;
+  if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
 }
 
+// NO DEMO MODE. Every run below hits a real backend or returns a real error.
+// getDemoFallback was deleted in v2 on purpose.
+
 async function executeWorkflow() {
+  if (!activeEngine) {
+    alert("Select a business engine first.");
+    return;
+  }
   const input = document.getElementById("task-input").value.trim();
   if (!input) {
     alert("Please enter target parameters.");
     return;
   }
 
-  consoleOutput.innerText = `[Deploying] ${activeEngine.title}...\n[Backend] ${modelConfig.model} @ ${modelConfig.url}\n[Status] Generating autonomous deliverable...\n\n`;
-
-  if (!modelConfig.apiKey && modelConfig.provider !== "ollama") {
-    setTimeout(() => {
-      consoleOutput.innerText = getDemoFallback(activeEngine, input) + "\n\n[Notice] Generated in Demo Mode. Connect an API key via 'Strap In Model' for live inference.";
-      if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-    }, 600);
+  const needsKey = modelConfig.provider !== "ollama";
+  if (needsKey && !modelConfig.apiKey) {
+    fail(`[ENGINE ERROR] No backend key saved.\n\nTap 'Strap In Model' and save a real Groq / OpenRouter API key first.\nNo demo output is generated in this build — real key, real run, or nothing.`);
     return;
   }
 
+  consoleOutput.innerText = `[Deploying] ${activeEngine.title}...\n[Backend] ${modelConfig.model} @ ${modelConfig.url}\n[Status] Generating autonomous deliverable...\n\n`;
+  executeTaskBtn.disabled = true;
+
   try {
-    const url = modelConfig.url.endsWith("/chat/completions") ? modelConfig.url : `${modelConfig.url.replace(/\/+$/, '')}/chat/completions`;
+    const base = (modelConfig.url || "").replace(/\/+$/, "");
+    const url = base.endsWith("/chat/completions") ? base : `${base}/chat/completions`;
+    const headers = { "Content-Type": "application/json" };
+    if (modelConfig.apiKey) headers["Authorization"] = `Bearer ${modelConfig.apiKey}`;
+    if (modelConfig.provider === "openrouter") {
+      headers["HTTP-Referer"] = location.href;
+      headers["X-Title"] = "AgentBiz-Hub";
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 120000);
+
     const response = await fetch(url, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(modelConfig.apiKey ? { "Authorization": `Bearer ${modelConfig.apiKey}` } : {})
-      },
+      headers,
+      signal: controller.signal,
       body: JSON.stringify({
         model: modelConfig.model,
         messages: [
@@ -179,47 +210,70 @@ async function executeWorkflow() {
         temperature: 0.7
       })
     });
+    clearTimeout(timer);
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      const body = await response.text().catch(() => "");
+      throw new Error(`HTTP ${response.status} ${response.statusText}${body ? `\n${body.slice(0, 800)}` : ""}`);
     }
 
     const data = await response.json();
-    const result = data.choices[0]?.message?.content || "No output generated.";
+    const result = data.choices?.[0]?.message?.content;
+    if (!result) throw new Error("Backend returned no choices[0].message.content.");
     consoleOutput.innerText = result;
-
     if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
   } catch (err) {
-    consoleOutput.innerText += `\n[Fallback Triggered] Model Connection Notice: ${err.message}\n\n` + getDemoFallback(activeEngine, input);
+    const reason = err?.name === "AbortError" ? "Timed out after 120s." : (err?.message || String(err));
+    fail(`[ENGINE ERROR] Real backend call failed.\nEngine: ${activeEngine.title}\nBackend: ${modelConfig.model} @ ${modelConfig.url}\nReason: ${reason}\n\nNo fallback output — fix the key / endpoint / model and run again.`);
+  } finally {
+    executeTaskBtn.disabled = false;
   }
 }
 
 btnStripePay.addEventListener("click", () => {
-  const client = encodeURIComponent(document.getElementById("pay-client").value.trim());
-  const amount = document.getElementById("pay-amount").value.trim();
-  const desc = encodeURIComponent(activeEngine ? activeEngine.title : "Agent Work Hub");
-
-  const checkoutUrl = `https://buy.stripe.com/test_payment?client=${client}&amount=${amount}&service=${desc}`;
-  payLinkOutput.value = checkoutUrl;
+  const link = (payConfig.stripeLink || "").trim();
+  if (!/^https:\/\//.test(link)) {
+    alert("Save your real Stripe Payment Link first (Strap In Model → Stripe Payment Link). No test links in this build.");
+    return;
+  }
+  const client = document.getElementById("pay-client").value.trim();
+  let out = link;
+  if (client && !/[?]/.test(out)) out += `?client_reference_id=${encodeURIComponent(client)}`;
+  payLinkOutput.value = out;
   payResultBox.classList.remove("hidden");
+  if (tg?.openTelegramLink) tg.openTelegramLink(out);
+  else window.open(out, "_blank");
   if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
 });
 
-btnStarsPay.addEventListener("click", () => {
-  const amount = parseInt(document.getElementById("pay-amount").value.trim()) || 100;
-  const starsCount = amount * 10;
-
-  if (tg?.showPopup) {
-    tg.showPopup({
-      title: "Telegram Stars Invoice",
-      message: `Pay ${starsCount} Stars for ${activeEngine ? activeEngine.title : 'Agent Deliverable'}?`,
-      buttons: [
-        { id: "pay", type: "ok", text: `Pay ${starsCount} Stars` },
-        { id: "cancel", type: "cancel" }
-      ]
+btnStarsPay.addEventListener("click", async () => {
+  const backend = (payConfig.backendUrl || "").trim().replace(/\/+$/, "");
+  if (!backend) {
+    alert("Real Stars charges need your invoice backend. Save its URL first (Strap In Model → Stars Backend URL). No fake popup in this build.");
+    return;
+  }
+  const amount = parseInt(document.getElementById("pay-amount").value.trim(), 10) || 0;
+  if (amount <= 0) {
+    alert("Enter an amount first.");
+    return;
+  }
+  try {
+    const r = await fetch(`${backend}/api/stars-invoice`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        engine: activeEngine ? activeEngine.id : "agent-deliverable",
+        title: activeEngine ? activeEngine.title : "Agent Deliverable",
+        amountUSD: amount
+      })
     });
-  } else {
-    alert(`Telegram Stars invoice for ${starsCount} Stars prepared.`);
+    if (!r.ok) throw new Error(`Backend HTTP ${r.status}`);
+    const j = await r.json();
+    if (!j.invoiceUrl) throw new Error("Backend returned no invoiceUrl.");
+    if (tg?.openInvoice) tg.openInvoice(j.invoiceUrl);
+    else window.open(j.invoiceUrl, "_blank");
+  } catch (err) {
+    alert(`Stars invoice failed: ${err.message}`);
   }
 });
 
@@ -233,7 +287,23 @@ copyOutputBtn.addEventListener("click", () => {
   alert("Agent output copied to clipboard.");
 });
 
-configBtn.addEventListener("click", () => modal.classList.remove("hidden"));
+function prefillModal() {
+  document.getElementById("provider-select").value = modelConfig.provider;
+  document.getElementById("endpoint-url").value = modelConfig.url;
+  document.getElementById("model-id").value = modelConfig.model;
+  document.getElementById("api-key").value = modelConfig.apiKey || "";
+  document.getElementById("stripe-link").value = payConfig.stripeLink || "";
+  document.getElementById("backend-url").value = payConfig.backendUrl || "";
+}
+
+function refreshPill() {
+  const live = !!modelConfig.apiKey || modelConfig.provider === "ollama";
+  configBtn.classList.toggle("connected", live);
+  configBtn.classList.toggle("disconnected", !live);
+  document.getElementById("model-status-text").innerText = live ? `${modelConfig.model} (Ready)` : "Strap In Model";
+}
+
+configBtn.addEventListener("click", () => { prefillModal(); modal.classList.remove("hidden"); });
 closeModalBtn.addEventListener("click", () => modal.classList.add("hidden"));
 closePanelBtn.addEventListener("click", () => executionPanel.classList.add("hidden"));
 executeTaskBtn.addEventListener("click", executeWorkflow);
@@ -248,7 +318,7 @@ document.getElementById("provider-select").addEventListener("change", (e) => {
     document.getElementById("model-id").value = "meta-llama/llama-3.3-70b-instruct";
   } else if (p === "ollama") {
     document.getElementById("endpoint-url").value = "http://127.0.0.1:11434/v1";
-    document.getElementById("model-id").value = "coder:latest";
+    document.getElementById("model-id").value = "qwen2.5:7b";
   }
 });
 
@@ -259,18 +329,15 @@ saveModelBtn.addEventListener("click", () => {
     model: document.getElementById("model-id").value.trim(),
     apiKey: document.getElementById("api-key").value.trim()
   };
+  payConfig = {
+    stripeLink: document.getElementById("stripe-link").value.trim(),
+    backendUrl: document.getElementById("backend-url").value.trim().replace(/\/+$/, "")
+  };
   localStorage.setItem("agent_model_cfg", JSON.stringify(modelConfig));
-
-  configBtn.classList.add("connected");
-  configBtn.classList.remove("disconnected");
-  document.getElementById("model-status-text").innerText = `${modelConfig.model} (Ready)`;
+  localStorage.setItem("agent_pay_cfg", JSON.stringify(payConfig));
+  refreshPill();
   modal.classList.add("hidden");
 });
 
-if (modelConfig.apiKey || modelConfig.provider === "ollama") {
-  configBtn.classList.add("connected");
-  configBtn.classList.remove("disconnected");
-  document.getElementById("model-status-text").innerText = `${modelConfig.model} (Ready)`;
-}
-
+refreshPill();
 renderGrid();

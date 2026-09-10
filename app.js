@@ -98,14 +98,14 @@ function loadJson(key, fallback) {
   }
 }
 
-let modelConfig = loadJson("agent_model_cfg", {
-  provider: "groq",
-  url: "https://api.groq.com/openai/v1",
-  model: "llama-3.3-70b-versatile",
+let modelConfig = loadJson("agent_model_cfg_v3", {
+  provider: "custom",
+  url: "https://substances-weighted-tab-conditional.trycloudflare.com/v1",
+  model: "qwen2.5:7b",
   apiKey: ""
 });
 
-let payConfig = loadJson("agent_pay_cfg", {
+let payConfig = loadJson("agent_pay_cfg_v3", {
   stripeLink: "",
   backendUrl: ""
 });
@@ -297,7 +297,7 @@ function prefillModal() {
 }
 
 function refreshPill() {
-  const live = !!modelConfig.apiKey || modelConfig.provider === "ollama";
+  const live = !!modelConfig.apiKey || modelConfig.provider === "ollama" || (modelConfig.provider === "custom" && /^https?:\/\//.test(modelConfig.url || ""));
   configBtn.classList.toggle("connected", live);
   configBtn.classList.toggle("disconnected", !live);
   document.getElementById("model-status-text").innerText = live ? `${modelConfig.model} (Ready)` : "Strap In Model";
@@ -333,8 +333,8 @@ saveModelBtn.addEventListener("click", () => {
     stripeLink: document.getElementById("stripe-link").value.trim(),
     backendUrl: document.getElementById("backend-url").value.trim().replace(/\/+$/, "")
   };
-  localStorage.setItem("agent_model_cfg", JSON.stringify(modelConfig));
-  localStorage.setItem("agent_pay_cfg", JSON.stringify(payConfig));
+  localStorage.setItem("agent_model_cfg_v3", JSON.stringify(modelConfig));
+  localStorage.setItem("agent_pay_cfg_v3", JSON.stringify(payConfig));
   refreshPill();
   modal.classList.add("hidden");
 });
